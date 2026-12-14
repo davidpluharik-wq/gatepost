@@ -12,6 +12,8 @@
 
 set -euo pipefail
 
+cd "$(dirname "$0")"
+
 REPO="davidpluharik-wq/gatepost"
 DESCRIPTION="Audit an OpenSSH sshd_config with the semantics sshd itself uses."
 TOPICS='{"names":["ssh","openssh","sshd","security","hardening","audit","linux","cli"]}'
@@ -20,6 +22,23 @@ TAG="v0.1.0"
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 ok()  { printf '  ok  %s\n' "$*"; }
 skip() { printf '  --  %s\n' "$*"; }
+
+say "Checking local repository"
+if [ "$(git branch --show-current)" != "main" ] || [ -n "$(git status --porcelain)" ]; then
+  echo "  Publish requires main with all changes committed." >&2
+  exit 1
+fi
+EXPECTED_REMOTE="https://github.com/$REPO.git"
+if [ "$(git remote get-url --push origin)" != "$EXPECTED_REMOTE" ]; then
+  echo "  Expected origin push URL: $EXPECTED_REMOTE" >&2
+  exit 1
+fi
+if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+  if [ "$(git rev-parse "$TAG^{commit}")" != "$(git rev-parse HEAD)" ]; then
+    echo "  $TAG points to a different commit; review the release version before publishing." >&2
+    exit 1
+  fi
+fi
 
 say "Checking authentication"
 LOGIN=$(gh api user --jq .login)
@@ -39,13 +58,8 @@ else
 fi
 
 say "Pushing main"
-if [ -z "$(git ls-remote --heads origin main 2>/dev/null)" ]; then
-  git push -u origin main
-  ok "pushed $(git rev-list --count HEAD) commits"
-else
-  git push origin main
-  ok "main up to date"
-fi
+git push -u origin main
+ok "main pushed"
 
 say "Setting repository metadata"
 gh api -X PATCH "repos/$REPO" -f description="$DESCRIPTION" >/dev/null
@@ -60,13 +74,14 @@ else
   git tag -a "$TAG" -m "gatepost 0.1.0"
   ok "tagged $TAG"
 fi
-git push origin "$TAG" 2>/dev/null && ok "tag pushed" || skip "tag already on the remote"
+git push origin "$TAG"
+ok "tag pushed"
 
 say "Creating the release"
 if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
   skip "release $TAG already exists"
 else
-  gh release create "$TAG" -R "$REPO" --title "gatepost 0.1.0" --notes-file - <<'NOTES'
+  gh release create "$TAG" --verify-tag -R "$REPO" --title "gatepost 0.1.0" --notes-file - <<'NOTES'
 First release. Zero-dependency auditor for `sshd_config` that resolves the configuration
 the way `sshd` does rather than line by line.
 
