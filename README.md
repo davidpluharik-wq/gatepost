@@ -1,5 +1,7 @@
 # gatepost
 
+[![CI](https://github.com/davidpluharik-wq/gatepost/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/davidpluharik-wq/gatepost/actions/workflows/ci.yml)
+
 Audit an OpenSSH server configuration the way `sshd` reads it: the first value wins,
 `Match` blocks are resolved for a specific connection, and `Include` is expanded in place.
 
